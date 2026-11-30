@@ -16,6 +16,54 @@ the agent **takes off** from it.
 | Kept on disk | no | yes, one Markdown file per handoff |
 | Continue in a new session | no | yes, with `/takeoff` |
 
+## Auto-compaction, and what handoff changes
+
+**What auto-compaction is.** Every turn, Claude Code sends the whole conversation to the model. A
+context window has a limit, so when the conversation reaches a set point (the auto-compaction
+point, a little below the limit) Claude Code stops, asks a model to summarise everything so far, and
+replaces the conversation with that summary. You can also start it yourself with `/compact`.
+
+**What goes wrong.** The summary is written at the worst moment, by a general prompt that does not
+know what mattered. After it, agents often ask again for things already decided, read the same files
+again, or repeat a step that was already done.
+
+**What handoff does to it.**
+
+- **It reads Claude Code's own compaction point** and acts at 90% of it, one step before
+  auto-compaction would start. If you switched auto-compaction off, it uses 90% of the full window.
+- **It takes over every compaction of the main conversation**, automatic or `/compact`. Whatever
+  starts it, the result is a takeoff from a handoff, not the generic summary.
+- **It never blocks compaction.** If no handoff can be made, Claude Code's own compaction runs as
+  before.
+
+## How it saves tokens
+
+Nothing here is magic; it follows from how a session is billed. Each turn sends the whole context
+again, so the cost of a turn grows with the size of the context, and a session that runs near its
+limit pays the most for every turn.
+
+1. **The context after the clear is small.** A handoff is asked to stay under about 1,500 words, and
+   a takeoff loads at most 24,000 characters of it (about 6,000 tokens). In one real test the
+   handoff was about 2,800 characters, roughly 700 tokens. Every turn after that starts from this
+   small context, not from a full window.
+2. **The clear comes a little earlier.** At 90% of the compaction point, the session spends fewer
+   turns at its largest and most expensive size.
+3. **Less work is done twice.** This is the largest saving, and the hardest to put a number on. The
+   handoff names the decisions, what was verified and the single next step, so the agent does not
+   read the same files again or redo finished steps. A re-read of a few large files costs more
+   tokens than the whole handoff.
+4. **The handoff costs about one answer.** The agent writes it in its normal turn. When the fallback
+   has to write it, it does so as a fork of the same conversation, which is served from the prompt
+   cache, so the long input is billed at the cached rate.
+5. **A new session can start small.** `/takeoff` in a new session loads only the newest handoff.
+   You do not have to resume a long transcript to go on with the work.
+6. **The transcript is pointed at, never loaded.** The takeoff message gives the path of the full
+   transcript on disk. The agent searches it only when it needs an exact detail.
+
+What it does not claim: there is no benchmark here yet, and it does not shrink a turn while the
+session is still below the trigger. If you measure it on your own work, please open an issue with
+the numbers.
+
 ## Install
 
 In Claude Code (2.1.275 or later):
