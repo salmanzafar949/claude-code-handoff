@@ -227,3 +227,67 @@ test('a stale handoff ask that still arrives is dropped; other prompts pass', as
   await $.prompt.submit({ text: 'hello', origin: { kind: 'composer' } } as never)
   expect(prompts).toEqual(['hello'])
 })
+
+// 2026-11, measured on a month of sessions (bench/): every handoff the AGENT wrote was followed by
+// the engine's own summary, not by a takeoff. Two causes. The engine had a summary computed ahead of
+// time and installed it; and the plugin's own `$.session.compact()` starts beneath the plugin, so
+// its `session.compact` hook never saw that compaction. The state was then never reset, so every
+// later turn started one more compaction.
+test('no summary is computed ahead of time for the main conversation; a subagent keeps its own', async ($, on) => {
+  let coreRan = 0
+  on('session.compact', () => {
+    coreRan += 1
+    return { messages: [{ role: 'user', text: 'core summary', toolUses: [] }] }
+  })
+  engine(on)
+  await $.classic.SessionStart({ source: 'startup', transcript_path: TRANSCRIPT })
+  const main = await $.session.compact({ trigger: 'precompute', messages: [] })
+  expect('skip' in (main as object)).toBe(true)
+  expect(coreRan).toBe(0)
+  const sub = await $.session.compact({ trigger: 'precompute', messages: [], agentId: 'a1' })
+  expect(textOf(sub)).toBe('core summary')
+})
+
+test('a written handoff clears the context with the /compact command, once, and never with a second compaction', async ($, on) => {
+  const prompts: string[] = []
+  const commands: string[] = []
+  let waits = 0
+  let ownCompactions = 0
+  nearlyFull(on, prompts)
+  on('tool.call', () => ({ result: { text: 'written' } }))
+  on('command.run', (_, e) => {
+    commands.push(e.command)
+    return { text: '' }
+  })
+  on('session.compact', () => {
+    ownCompactions += 1
+    return { messages: [{ role: 'user', text: 'core summary', toolUses: [] }] }
+  })
+  // The wait ends at once: what was to run after it runs in the next steps of the event loop.
+  on('clock.after', () => {
+    waits += 1
+    return { value: undefined }
+  })
+  const settle = async () => {
+    for (let i = 0; i < 50; i += 1) await Promise.resolve()
+  }
+  engine(on)
+  await $.classic.SessionStart({ source: 'startup', transcript_path: TRANSCRIPT })
+  await $.session.measure(FULL as never)
+  const path = /\n(\S+\.md)\n/.exec(prompts[0] ?? '')?.[1] ?? ''
+  await $.turn.start({ turnId: 't1' } as never)
+  await $.tool.call({ tool: 'Write', file_path: path, content: HANDOFF })
+  await $.turn.complete({ turnId: 't1', reason: 'end_turn', answer: '' } as never)
+  await settle()
+  expect(waits).toBe(1)
+  expect(commands).toEqual(['compact'])
+  expect(ownCompactions).toBe(0)
+
+  // The compaction did not come back as a takeoff (the engine refused it, say): the next turns
+  // must not start another one.
+  await $.turn.start({ turnId: 't2' } as never)
+  await $.turn.complete({ turnId: 't2', reason: 'end_turn', answer: '' } as never)
+  await settle()
+  expect(waits).toBe(1)
+  expect(commands).toEqual(['compact'])
+})

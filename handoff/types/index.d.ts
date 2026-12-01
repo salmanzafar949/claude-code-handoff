@@ -9,6 +9,8 @@ export type HandoffState = {
   pendingPath: string
   /** The pending handoff was written: compact into it at the turn's end. */
   ready: boolean
+  /** The compaction for that handoff was started: never start a second one for it. */
+  clearing: boolean
   /** The ask waits for the running turn to end (never queued behind it). */
   due: boolean
   /** The context's percent when the ask was due, for its text. */

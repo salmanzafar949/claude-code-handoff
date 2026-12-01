@@ -19,7 +19,7 @@ const MIN_CHARS = 300
 const MAX_TAKEOFF_CHARS = 24_000
 
 const INITIAL: HandoffState = {
-  transcriptPath: '', threshold: 0, asked: false, pendingPath: '', ready: false, due: false, percent: null, inTurn: false,
+  transcriptPath: '', threshold: 0, asked: false, pendingPath: '', ready: false, clearing: false, due: false, percent: null, inTurn: false,
 }
 const S = atom({ plugin: 'handoff', key: 's' } as const, INITIAL)
 
@@ -127,6 +127,21 @@ async function remember($: EngineInterface, path: string | undefined): Promise<v
   if (path) await update($, S, s => (s.transcriptPath === path ? s : { ...s, transcriptPath: path }))
 }
 
+/** Clear the context now. The compaction must come back through this plugin's
+ * own `session.compact` hook to become a takeoff. A plugin's own
+ * `$.session.compact()` does not: it starts beneath the plugin, so the engine
+ * answered it with its own summary (seen 2026-11, in every session where the
+ * agent wrote the handoff). The `/compact` command starts at the top, as the
+ * person's does. `$.session.compact()` stays as the way out where the command
+ * cannot run: the context is still cleared, to the engine's summary. */
+async function clear($: EngineInterface): Promise<void> {
+  try {
+    await $.command.run({ command: 'compact' })
+  } catch {
+    await $.session.compact().catch(() => undefined)
+  }
+}
+
 export const register: Register = on => {
   // Only classic events carry the transcript path: record it early and often.
   on('classic.SessionStart', async ($, e, next) => {
@@ -165,7 +180,7 @@ export const register: Register = on => {
     // auto-compaction cleared the context first, and the queued ask survived
     // the clear and reached the NEXT context, stale). Idle: ask now. In a
     // turn: ask when it ends (turn.complete), unless a compaction came first.
-    await update($, S, x => ({ ...x, asked: true, pendingPath: path, ready: false, due: x.inTurn, percent }))
+    await update($, S, x => ({ ...x, asked: true, pendingPath: path, ready: false, clearing: false, due: x.inTurn, percent }))
     $.ui.toast('handoff: context nearly full, asking for a handoff')
     if (!(await read($, S)).inTurn) void $.prompt.submit({ text: askText(path, percent) })
     return done
@@ -209,17 +224,23 @@ export const register: Register = on => {
       void $.prompt.submit({ text: askText(s.pendingPath, s.percent) })
       return done
     }
-    if (s.ready) {
-      $.clock.after(300, () => {
-        void $.session.compact().catch(() => undefined)
-      })
+    if (s.ready && !s.clearing) {
+      // Once per handoff: if this compaction does not come back as a takeoff,
+      // the handoff stays ready for the next one, and no turn starts another.
+      await update($, S, x => ({ ...x, clearing: true }))
+      $.clock.after(300, () => void clear($))
     }
     return done
   }).catch(($, e, next) => next(e))
 
   // 4. Every compaction of the main thread becomes a takeoff.
   on('session.compact', async ($, e, next) => {
-    if (e.trigger === 'precompute' || e.agentId !== undefined) return next(e)
+    if (e.agentId !== undefined) return next(e)
+    // A summary computed ahead of time is installed at the next compaction in
+    // place of whatever a hook would answer then (seen 2026-11: every handoff
+    // the agent wrote was followed by that summary, not by a takeoff). The
+    // takeoff is this conversation's compaction, so none is computed ahead.
+    if (e.trigger === 'precompute') return { skip: 'handoff: the handoff is this conversation\'s compaction' }
     const s = await read($, S)
     let path = s.ready ? s.pendingPath : ''
     let handoff = path ? await $.fs.read(path).catch(() => '') : ''
@@ -245,7 +266,7 @@ export const register: Register = on => {
       path = dir ? `${dir}/${stamp(await $.clock.now())}-auto.md` : ''
       if (path) await $.fs.write(path, handoff)
     }
-    await update($, S, x => ({ ...x, asked: false, pendingPath: '', ready: false, due: false, percent: null }))
+    await update($, S, x => ({ ...x, asked: false, pendingPath: '', ready: false, clearing: false, due: false, percent: null }))
     $.ui.toast('handoff: context cleared, taking off from the handoff')
     return { messages: [{ role: 'user', text: takeoffText(handoff, path || '(not saved)', s.transcriptPath), toolUses: [] }] }
   }).catch(($, e, next) => next(e))
@@ -256,7 +277,7 @@ export const register: Register = on => {
     const dir = handoffDir(s.transcriptPath)
     if (!dir) return { text: 'handoff: the transcript path is not known yet; send any message first.' }
     const path = `${dir}/${stamp(await $.clock.now())}.md`
-    await update($, S, x => ({ ...x, asked: true, pendingPath: path, ready: false, due: false }))
+    await update($, S, x => ({ ...x, asked: true, pendingPath: path, ready: false, clearing: false, due: false }))
     return { text: `Writing a handoff to ${path}`, context: [askText(path, null)] }
   })
   on('command.run', { command: 'takeoff' }, async $ => {

@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/icon.png" width="128" alt="handoff"></p>
+
 # handoff: a better end of context for Claude Code
 
 When a long Claude Code session fills its context, Claude Code replaces the conversation with a
@@ -15,6 +17,9 @@ the agent **takes off** from it.
 | Shape | free text | a fixed template: goal, decisions, done, in progress, next step |
 | Kept on disk | no | yes, one Markdown file per handoff |
 | Continue in a new session | no | yes, with `/takeoff` |
+| Conversation left after the clear (measured, median) | 26,616 tokens | 3,846 tokens |
+
+Measured on 118 clears of a nearly full 1M-token context: see [Benchmarks](#benchmarks).
 
 ## Auto-compaction, and what handoff changes
 
@@ -43,9 +48,9 @@ again, so the cost of a turn grows with the size of the context, and a session t
 limit pays the most for every turn.
 
 1. **The context after the clear is small.** A handoff is asked to stay under about 1,500 words, and
-   a takeoff loads at most 24,000 characters of it (about 6,000 tokens). In one real test the
-   handoff was about 2,800 characters, roughly 700 tokens. Every turn after that starts from this
-   small context, not from a full window.
+   a takeoff loads at most 24,000 characters of it (about 6,000 tokens). Measured, a takeoff leaves
+   a conversation of about 3,800 tokens, where Claude Code's own summary leaves about 26,600. Every
+   turn after that starts from this small context, not from a full window.
 2. **The clear comes a little earlier.** At 90% of the compaction point, the session spends fewer
    turns at its largest and most expensive size.
 3. **Less work is done twice.** This is the largest saving, and the hardest to put a number on. The
@@ -60,9 +65,37 @@ limit pays the most for every turn.
 6. **The transcript is pointed at, never loaded.** The takeoff message gives the path of the full
    transcript on disk. The agent searches it only when it needs an exact detail.
 
-What it does not claim: there is no benchmark here yet, and it does not shrink a turn while the
-session is still below the trigger. If you measure it on your own work, please open an issue with
-the numbers.
+What it does not claim: it does not shrink a turn while the session is still below the trigger.
+
+## Benchmarks
+
+Measured on real work: 255 session transcripts from one developer's computer, four months, a
+1M-token context window. 118 clears started from a nearly full context; 8 became a takeoff from a
+handoff and 110 used Claude Code's own summary.
+
+| Median | Takeoff from a handoff | Claude Code's summary | Difference |
+|---|---:|---:|---:|
+| Context before the clear, tokens | 967,819 | 967,837 | |
+| Conversation after the clear, tokens | 3,846 | 26,616 | **86% less** |
+| How much smaller than before | 252x | 35x | |
+| First request after the clear, tokens read | 48,818 | 81,663 | **40% less** |
+| Next 20 requests after the clear, tokens read in total | 1,731,711 | 1,969,967 | **12% less** |
+
+- A takeoff leaves 3,136 to 4,217 tokens of conversation, every time. The summary leaves 8,285 to
+  211,924, because Claude Code keeps earlier messages beside it.
+- The first request also carries what no clear removes (system prompt, tools, memory: about 45,000
+  tokens here), so the saving per request is smaller than the saving in the conversation.
+- After a takeoff the agent asked the person a question in 0 of 8 clears, and never had to search
+  the old transcript. After a summary it asked in 4 of 83.
+- The numbers are token counts Claude Code and the API recorded. Nothing is estimated.
+- It is not a controlled test, and the takeoff group is small. The limits, the method and every
+  table are in [BENCHMARKS.md](BENCHMARKS.md).
+
+Run it on your own sessions; it prints numbers only and sends nothing anywhere:
+
+```bash
+node bench/benchmark.mjs
+```
 
 ## Install
 
@@ -98,8 +131,9 @@ Two commands are there when you want them:
 2. **At 90% it asks once.** The agent gets one message: finish the step you are on, then write a
    handoff to an exact path, with the template below.
 3. **The agent writes the file** with its normal Write tool, and ends its turn.
-4. **The context is cleared to that file.** The new context holds one message: "Takeoff", the
-   handoff, and the path of the full transcript on disk.
+4. **The context is cleared to that file.** The plugin runs `/compact`, and answers that
+   compaction itself. The new context holds one message: "Takeoff", the handoff, and the path of
+   the full transcript on disk.
 5. **The agent continues** from the handoff's "Next step".
 
 The ask is never queued behind a running turn. It is sent when the turn ends, and a compaction that
@@ -172,6 +206,12 @@ handoff, and the fallback writes it. Start Claude Code again after a change.
   change between Claude Code releases. If a release breaks it, normal compaction still runs.
 - **The trigger is checked when a turn ends.** A single huge turn can pass the compaction point
   first; the fallback covers that case.
+- **No summary ahead of time.** Claude Code can write its summary before the context is full, to
+  install it at once later. With handoff that summary would replace the takeoff, so the plugin
+  turns it off for the main conversation.
+- **Version 0.1.2.** Up to 0.1.1, a handoff the agent wrote itself was saved but not used: the
+  context was cleared to Claude Code's summary. The benchmark found it; 0.1.2 fixes it. Update if
+  you installed an earlier version.
 - **Version 0.1.** It has unit tests and has been run end to end on a real session, but treat it
   as a trial and tell me what breaks.
 
@@ -180,7 +220,7 @@ handoff, and the fallback writes it. Start Claude Code again after a change.
 ```bash
 cd handoff
 claude plugin validate .    # checks the manifest, the hooks and the types
-claude plugin test .        # 10 tests
+claude plugin test .        # 12 tests
 ```
 
 Layout:
@@ -189,10 +229,13 @@ Layout:
 |---|---|
 | `handoff/.claude-plugin/plugin.json` | the plugin's manifest |
 | `handoff/hooks/hooks.json` | names the hooks module |
-| `handoff/hooks/register.ts` | all of the behaviour, about 230 lines |
+| `handoff/hooks/register.ts` | all of the behaviour, about 290 lines |
 | `handoff/types/index.d.ts` | the shape of the state it keeps |
 | `handoff/tests/handoff.test.ts` | the tests |
 | `.claude-plugin/marketplace.json` | lets `/plugin install` find the plugin in this repository |
+| `bench/benchmark.mjs` | the benchmark: reads your own transcripts, prints numbers only |
+| `BENCHMARKS.md` | the measured results, the method and the limits |
+| `assets/icon.svg`, `assets/icon.png` | the icon |
 
 Issues and pull requests are welcome.
 
