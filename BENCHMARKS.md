@@ -5,6 +5,9 @@ summary. Measured on real work, not on a made-up task.
 
 ## In short
 
+> **86% less context after a clear.** 3,846 tokens after a takeoff from a handoff, against 26,616
+> after Claude Code's own summary. From about 968,000 tokens: 252 times smaller.
+
 On 118 clears of a nearly full 1M-token context:
 
 | Median | Takeoff from a handoff | Claude Code's summary | Difference |

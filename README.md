@@ -2,6 +2,18 @@
 
 # handoff: a better end of context for Claude Code
 
+<p align="center">
+  <a href="#benchmarks"><img src="https://img.shields.io/badge/context%20after%20a%20clear-86%25%20less-ff5c8a?style=for-the-badge" alt="86% less context after a clear"></a>
+  <a href="#benchmarks"><img src="https://img.shields.io/badge/first%20request-40%25%20fewer%20tokens-ffb347?style=for-the-badge" alt="40% fewer tokens on the first request"></a>
+  <a href="#benchmarks"><img src="https://img.shields.io/badge/context-252x%20smaller-6d5bff?style=for-the-badge" alt="252x smaller"></a>
+</p>
+
+> ### 86% less context after a clear
+> **3,846 tokens** after a takeoff from a handoff, against **26,616** after Claude Code's own
+> summary. The context goes from about 968,000 tokens to under 4,000: **252 times smaller**.
+> The first request after the clear reads **40% fewer tokens**, and the agent asked the person a
+> question after **0 of 8** takeoffs. Measured on 118 real clears: [Benchmarks](#benchmarks).
+
 When a long Claude Code session fills its context, Claude Code replaces the conversation with a
 generic summary. Details get lost: which decisions were made, what was verified, what the next step
 was.
