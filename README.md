@@ -205,6 +205,42 @@ Lower it to hand off earlier. Raise it (up to about 0.97) to use more of the con
 higher it is, the more often a long turn reaches compaction before the agent has written its
 handoff, and the fallback writes it. Start Claude Code again after a change.
 
+## What the plugin does on your computer
+
+Everything the code in [`handoff/hooks/register.ts`](handoff/hooks/register.ts) does, in full.
+
+**The hooks, and what each one does or changes**
+
+| Hook | What it does | What it changes |
+|---|---|---|
+| `session.compact` | Answers a compaction of the main conversation with one message: "Takeoff", the handoff and two file paths. Refuses a summary computed ahead of time for the main conversation. | The conversation after a compaction is the handoff, not Claude Code's summary. A subagent's compaction is not touched. If no handoff can be made, Claude Code's own compaction runs. |
+| `session.measure` | Reads the size of the context after a turn and compares it with the auto-compaction point. | Nothing. At 90% it sends the one prompt described below. |
+| `turn.start`, `turn.complete` | Notes whether a turn of the main conversation is running. | Nothing in the turn. When the turn that wrote the handoff ends, it runs `/compact` once. |
+| `tool.call` on `Write` | Looks at the path of a finished `Write` call, to see that the handoff it asked for was written. | Nothing. It never blocks, approves or rewrites a tool call. |
+| `prompt.submit` | Drops its own handoff request when that request is out of date. | Nothing in any other prompt: what you type passes as typed. |
+| `classic.SessionStart`, `classic.UserPromptSubmit` | Reads the path of the session's transcript file. | Nothing. |
+
+**Commands.** It adds two: `/handoff` and `/takeoff`. It runs one command of Claude Code itself,
+`/compact`, once per handoff, when the turn that wrote the handoff has ended. If that command
+cannot run, it calls Claude Code's own compaction in its place.
+
+**Prompts it submits.** One, at 90% of the auto-compaction point, at most once per context: "Handoff:
+the context is N% full and will be cleared soon. Finish only the step you are on, save anything
+durable to memory as you normally do, then write a handoff with the Write tool to exactly this
+path", then the path and the template shown under "The handoff file". `/handoff` puts the same text
+in the conversation; `/takeoff` puts the newest handoff file in it. It takes no instructions from
+any outside source: every word it submits is in `register.ts` or in a handoff file on your disk.
+
+**Model calls.** Only in the fallback, when a compaction comes before a handoff was written: one
+call to the model your session already uses, with the same template, to write the handoff.
+
+**Files it writes.** One kind, in one place: `~/.claude/handoffs/<project>/<time>-auto.md`, the
+handoff the fallback wrote. (The handoff the agent writes itself, `<time>.md` in the same folder,
+is written by the agent's normal `Write` tool.) It reads only the handoff files in that folder. It
+does not write or edit any build, start-up, settings or instructions file.
+
+**Network.** None. See [PRIVACY.md](PRIVACY.md).
+
 ## What it does not do
 
 - **Subagents** are not touched. They compact as before.
