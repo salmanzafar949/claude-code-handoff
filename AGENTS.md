@@ -7,7 +7,7 @@ the current state, the open items and the facts learned so far. Update it when a
 ## Git
 
 - **Commit locally; Salman pushes.** Do not push. Give him the command:
-  `! git -C ~/Desktop/claude-code-handoff push origin main`
+  `! git -C ~/Desktop/workspace/claude-code-handoff push origin main`
 - **No attribution trailers** in commits or pull requests: no `Co-Authored-By`, no "Generated with".
 - **Commit author** is his GitHub no-reply address. Never put his private email in this repository.
 - Commit messages say what changed, why, what was checked, and what was NOT checked.
