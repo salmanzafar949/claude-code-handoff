@@ -6,10 +6,9 @@ the current state, the open items and the facts learned so far. Update it when a
 
 ## Git
 
-- **Commit locally; Salman pushes.** Do not push. Give him the command:
-  `! git -C ~/Desktop/workspace/claude-code-handoff push origin main`
+- **Commit locally; the maintainer pushes.** Do not push.
 - **No attribution trailers** in commits or pull requests: no `Co-Authored-By`, no "Generated with".
-- **Commit author** is his GitHub no-reply address. Never put his private email in this repository.
+- **Commit author** is the maintainer's GitHub no-reply address. Never put a private email in this repository.
 - Commit messages say what changed, why, what was checked, and what was NOT checked.
 
 ## Before a change is called done
@@ -53,7 +52,7 @@ the current state, the open items and the facts learned so far. Update it when a
 - Plain English, short sentences, results and not technique talk. No claim that was not measured.
 - **Images:** look at the rendered image before it is used. Every text must sit inside its box and inside the
   margins.
-- **Posting in his name** (Hacker News, LinkedIn, GitHub settings) only when he says so for that post. Never
+- **Posting in the maintainer's name** (Hacker News, LinkedIn, X, GitHub settings) only when asked for that post. Never
   ask anybody to upvote.
 
 ## Things not to do
@@ -61,5 +60,5 @@ the current state, the open items and the facts learned so far. Update it when a
 - Do not rename the plugin or the repository: the install line carries the name.
 - Do not put a `CLAUDE.md`, `AGENTS.md`, script or package file inside `handoff/`: the plugin directory
   refuses them. These two files live at the repository's root only.
-- Do not install the plugin from GitHub on Salman's computer: his own copy in `~/.claude/skills/handoff` is
-  loaded, and a second copy would run every hook twice. Keep that copy at the same code as `handoff/`.
+- Do not install the plugin from GitHub on a computer where a development copy is already loaded: a second
+  copy would run every hook twice.
