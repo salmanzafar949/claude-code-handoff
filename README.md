@@ -1,6 +1,8 @@
 <p align="center"><img src="assets/icon.png" width="128" alt="handoff"></p>
 
-# handoff: a better end of context for Claude Code
+<h1 align="center">handoff: a better end of context for Claude Code</h1>
+
+<p align="center"><b>86% less context after every clear. 252x smaller. No lost decisions.</b></p>
 
 <p align="center">
   <a href="#benchmarks"><img src="https://img.shields.io/badge/context%20after%20a%20clear-86%25%20less-ff5c8a?style=for-the-badge" alt="86% less context after a clear"></a>
